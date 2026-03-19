@@ -10,7 +10,8 @@ from typing import Optional
 from groq import Groq
 
 log = logging.getLogger(__name__)
-
+from dotenv import load_dotenv
+load_dotenv()
 IDEAL_CUSTOMER_PROFILE = {
     "service_type": "High-end Web Development",
     "min_budget": 2000,
