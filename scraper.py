@@ -129,46 +129,32 @@ async def create_stealth_browser() -> tuple:
 
 # ─── Login Flow ──────────────────────────────────────────────────────────────
 
-async def login(page: Page, email: str, password: str) -> bool:
-    """Log into Bark.com with human-like interaction."""
-    log.info("Navigating to Bark.com login page...")
-    await page.goto("https://www.bark.com/en/gb/login/", wait_until="networkidle")
-    await human_delay(1500, 3000)
+async def save_session(context: BrowserContext):
+    """Save cookies after manual login."""
+    cookies = await context.cookies()
+    with open("bark_session.json", "w") as f:
+        json.dump(cookies, f)
+    print("Session saved to bark_session.json")
 
-    # Handle cookie consent if present
-    try:
-        consent_btn = page.locator("button:has-text('Accept'), button:has-text('Accept All')")
-        if await consent_btn.count() > 0:
-            await consent_btn.first.click()
-            await human_delay(500, 1200)
-            log.info("Cookie consent accepted.")
-    except Exception:
-        pass
 
-    # Fill email
-    log.info("Entering credentials...")
-    await human_type(page, 'input[name="email"], input[type="email"]', email)
-    await human_delay(400, 900)
-
-    # Fill password
-    await human_type(page, 'input[name="password"], input[type="password"]', password)
-    await human_delay(600, 1400)
-
-    # Move mouse to submit button naturally then click
-    submit = page.locator('button[type="submit"], input[type="submit"]').first
-    box = await submit.bounding_box()
-    if box:
-        await human_mouse_move(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    await submit.click()
-
-    # Wait for redirect / dashboard
-    try:
-        await page.wait_for_url("**/dashboard/**", timeout=15000)
-        log.info("Login successful.")
-        return True
-    except Exception:
-        log.error("Login failed — check credentials or CAPTCHA encountered.")
+async def load_session(context: BrowserContext) -> bool:
+    """Load saved cookies into browser context."""
+    if not os.path.exists("bark_session.json"):
         return False
+    with open("bark_session.json") as f:
+        cookies = json.load(f)
+    await context.add_cookies(cookies)
+    return True
+
+
+async def login_manual(page: Page, context: BrowserContext):
+    """Open browser for manual Google login, then save session."""
+    print("\n>> Browser opened. Please log in with Google manually.")
+    print(">> Press ENTER here once you're fully logged in...\n")
+    await page.goto("https://www.bark.com/en/gb/login/", wait_until="networkidle")
+    input()  # wait for user to log in
+    await save_session(context)
+    print("Session saved. Future runs will skip manual login.")
 
 
 # ─── Lead Scraping ───────────────────────────────────────────────────────────
@@ -249,16 +235,19 @@ async def scrape_leads(page: Page, max_pages: int = 3) -> list[Lead]:
 
 # ─── Main Entry ──────────────────────────────────────────────────────────────
 
-async def run_scraper(email: str, password: str) -> list[dict]:
-    pw, browser, context, page = await create_stealth_browser()
-    leads = []
-
+async def run_scraper() -> list[dict]:
     try:
-        success = await login(page, email, password)
-        if not success:
-            return []
+        pw, browser, context, page = await create_stealth_browser()
 
-        await navigate_to_leads(page)
+        # Try loading saved session first
+        session_loaded = await load_session(context)
+        await page.goto("https://www.bark.com/en/gb/dashboard/", wait_until="networkidle")
+
+        # If session expired or missing, do manual login
+        if not session_loaded or "login" in page.url:
+            await login_manual(page, context)
+            await page.goto("https://www.bark.com/en/gb/dashboard/", wait_until="networkidle")
+
         leads = await scrape_leads(page, max_pages=3)
 
         # Save raw data
