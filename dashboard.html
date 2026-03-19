@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bark.com AI Lead Agent — Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f9f8f6;
+    --surface: #ffffff;
+    --surface2: #f4f3f0;
+    --border: rgba(0,0,0,0.1);
+    --border2: rgba(0,0,0,0.18);
+    --text: #1a1918;
+    --text2: #5f5e5a;
+    --text3: #9a9893;
+    --blue: #185FA5;
+    --blue-bg: #E6F1FB;
+    --green: #0F6E56;
+    --green-bg: #E1F5EE;
+    --amber: #854F0B;
+    --amber-bg: #FAEEDA;
+    --red: #A32D2D;
+    --red-bg: #FCEBEB;
+    --font: -apple-system, 'Segoe UI', system-ui, sans-serif;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 15px; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px; }
+
+  /* Top bar */
+  .topbar { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
+  .topbar-title { font-size: 20px; font-weight: 600; }
+  .status-badge { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 5px 14px; font-size: 13px; color: var(--text2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #1D9E75; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.4)} }
+  .topbar-right { margin-left: auto; font-size: 12px; color: var(--text3); }
+
+  /* Metrics */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
+  .metric-label { font-size: 12px; color: var(--text3); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .04em; }
+  .metric-val { font-size: 28px; font-weight: 600; }
+  .metric-sub { font-size: 12px; color: var(--text3); margin-top: 3px; }
+
+  /* Charts row */
+  .charts-row { display: grid; grid-template-columns: 1.7fr 1fr; gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; }
+  .card-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 14px; }
+
+  /* Pipeline mini */
+  .pipeline { display: flex; gap: 0; margin-bottom: 16px; }
+  .pipe-stage { flex: 1; text-align: center; padding: 10px 4px; border-right: 1px solid var(--border); }
+  .pipe-stage:last-child { border-right: none; }
+  .pipe-num { font-size: 26px; font-weight: 600; }
+  .pipe-lbl { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  /* Main content */
+  .main-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; }
+
+  /* Lead list */
+  .lead-filters { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .f-btn { font-size: 12px; padding: 4px 14px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface2); color: var(--text2); cursor: pointer; transition: all .15s; }
+  .f-btn.on { background: var(--blue-bg); color: var(--blue); border-color: var(--blue); }
+  .leads { display: flex; flex-direction: column; gap: 7px; }
+  .lead-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 12px 14px; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer; transition: all .15s; }
+  .lead-row:hover { border-color: var(--border2); background: #f0efe9; }
+  .lead-row.sel { border-color: var(--blue); background: var(--blue-bg); }
+  .lead-name { font-size: 14px; font-weight: 500; margin-bottom: 2px; }
+  .lead-meta { font-size: 12px; color: var(--text3); }
+  .score-pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
+  .s-high { background: var(--green-bg); color: var(--green); }
+  .s-mid { background: var(--amber-bg); color: var(--amber); }
+  .s-low { background: var(--red-bg); color: var(--red); }
+  .act-badge { font-size: 11px; padding: 2px 9px; border-radius: var(--radius-sm); }
+  .a-pitch { background: var(--blue-bg); color: var(--blue); }
+  .a-review { background: var(--amber-bg); color: var(--amber); }
+  .a-skip { background: var(--surface2); color: var(--text3); border: 1px solid var(--border); }
+
+  /* Detail panel */
+  .detail { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; height: 100%; min-height: 400px; }
+  .empty-state { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text3); font-size: 14px; }
+  .d-head { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+  .d-title { font-size: 16px; font-weight: 600; margin-bottom: 5px; }
+  .d-sub { font-size: 12px; color: var(--text3); margin-bottom: 10px; }
+  .score-bar-wrap { height: 7px; background: var(--surface2); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+  .score-bar-fill { height: 100%; border-radius: 4px; transition: width .5s ease; }
+  .score-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--text3); }
+  .d-section { margin-bottom: 14px; }
+  .d-lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text3); margin-bottom: 7px; }
+  .d-text { font-size: 13px; color: var(--text2); line-height: 1.6; }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stag { font-size: 11px; padding: 3px 10px; border-radius: 20px; background: var(--blue-bg); color: var(--blue); }
+  .rtag { background: var(--red-bg); color: var(--red); }
+  .pitch-block { background: var(--surface2); border-left: 3px solid var(--blue); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding: 12px 16px; font-size: 13px; color: var(--text); line-height: 1.75; }
+  .pitch-block p + p { margin-top: 12px; }
+
+  @media (max-width: 900px) {
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .charts-row, .main-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="topbar-title">Bark.com Lead Agent</div>
+    <div class="status-badge"><div class="dot"></div> Agent active — demo mode</div>
+    <div class="topbar-right">Last run: just now · 5 leads evaluated</div>
+  </div>
+
+  <div class="metrics">
+    <div class="metric"><div class="metric-label">Leads scraped</div><div class="metric-val">5</div><div class="metric-sub">1 page crawled</div></div>
+    <div class="metric"><div class="metric-label">High priority</div><div class="metric-val" style="color:var(--green)">3</div><div class="metric-sub">score &gt; 0.80</div></div>
+    <div class="metric"><div class="metric-label">Pitches ready</div><div class="metric-val" style="color:var(--blue)">3</div><div class="metric-sub">personalised drafts</div></div>
+    <div class="metric"><div class="metric-label">Avg ICP score</div><div class="metric-val">0.68</div><div class="metric-sub">across all leads</div></div>
+  </div>
+
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-label">Score distribution by lead</div>
+      <div style="position:relative;height:180px;"><canvas id="barChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Pipeline</div>
+      <div class="pipeline">
+        <div class="pipe-stage"><div class="pipe-num" style="color:var(--green)">3</div><div class="pipe-lbl">Pitch</div></div>
+        <div class="pipe-stage"><div class="pipe-num" style="color:var(--amber)">1</div><div class="pipe-lbl">Review</div></div>
+        <div class="pipe-stage"><div class="pipe-num" style="color:var(--red)">1</div><div class="pipe-lbl">Skip</div></div>
+      </div>
+      <div class="card-label" style="margin-top:4px">Budget fit</div>
+      <div style="position:relative;height:90px;"><canvas id="donutChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
+      <div class="card-label">Evaluated leads</div>
+      <div class="lead-filters" id="filters">
+        <div class="f-btn on" onclick="setFilter(this,'all')">All (5)</div>
+        <div class="f-btn" onclick="setFilter(this,'pitch')">Pitch (3)</div>
+        <div class="f-btn" onclick="setFilter(this,'review')">Review (1)</div>
+        <div class="f-btn" onclick="setFilter(this,'skip')">Skip (1)</div>
+      </div>
+      <div class="leads" id="leadsList"></div>
+    </div>
+    <div class="detail" id="detail"><div class="empty-state">Select a lead to view evaluation &amp; pitch</div></div>
+  </div>
+</div>
+
+<script>
+const LEADS = [
+  {
+    id:1, title:"SaaS MVP — PropTech Startup", budget:"£8,000–£15,000",
+    location:"Remote", category:"Software Dev", posted:"30 min ago",
+    score:0.95, action:"pitch",
+    signals:["React + Django stack","Seed funded","Stripe billing","Architecture ownership","Long-term partner"],
+    risks:[],
+    reasoning:"Perfect ICP match: complex full-stack MVP, well-funded startup, seeks long-term technical partner, and the React/Django stack maps exactly to our core capabilities.",
+    pitch:"We came across your PropTech MVP listing on Bark and it immediately stood out — a greenfield React and Django application with seed funding already secured is precisely the kind of project we've been built for.\n\nHaving shipped several multi-tenant SaaS platforms in the property and fintech space, we understand the architectural decisions that matter most early: how to model your data for a multi-landlord environment, how to keep Stripe webhooks reliable under load, and how to structure a codebase your own team can confidently extend once you're live. Your emphasis on owning the architecture post-launch is something we take seriously — we don't hand over black boxes.\n\nWe'd love a 30-minute call to walk through your wireframes and share how we'd approach the data model and API design. No pitch deck — just an honest technical conversation to see whether we're a strong fit for what you're building."
+  },
+  {
+    id:2, title:"Custom E-commerce + ERP Integration", budget:"£5,000–£10,000",
+    location:"London, UK", category:"Web Development", posted:"2 hrs ago",
+    score:0.91, action:"pitch",
+    signals:["Outgrown Shopify","ERP (Sage) integration","Headless CMS","3-month timeline","Long-term partnership"],
+    risks:[],
+    reasoning:"Strong ICP fit: high budget, complex custom requirements, outgrown off-the-shelf platform, explicitly values long-term relationship over cheapest quote.",
+    pitch:"Your request caught our attention because outgrowing Shopify's native capabilities is a milestone we've helped several fashion and retail brands navigate — and the specific pairing of a headless CMS with a Sage ERP integration is something we've architected successfully before.\n\nWe know exactly why this feels complex: ERP synchronisation means getting inventory, pricing, and fulfilment talking in real time without the sync failures that haunt most first attempts. A headless setup, done properly, gives your marketing team genuine editorial freedom while keeping engineering in control of performance. Together, those two pieces unlock real business velocity.\n\nBefore we talk scope, we'd be happy to send over a brief technical overview of how we'd approach the Sage integration and CMS selection — no commitment required. If a three-month delivery window and a genuine long-term partnership are priorities for you, we think you'd find our working style a strong match."
+  },
+  {
+    id:3, title:"Redesign B2B SaaS Dashboard", budget:"£3,000–£7,000",
+    location:"Edinburgh, UK", category:"Web Design", posted:"45 min ago",
+    score:0.84, action:"pitch",
+    signals:["Existing React codebase","2,000 daily active users","Accessibility focus","UX audit required"],
+    risks:["Lower budget floor"],
+    reasoning:"Good fit: existing React codebase aligns with our stack, 2k DAU signals a real product with real stakes, and the emphasis on accessibility matches our engineering standards.",
+    pitch:"A four-year-old analytics dashboard serving 2,000 daily active users is a challenge we find genuinely compelling — because the risk here isn't purely aesthetic. Confusing interfaces generate support load, erode trust, and quietly drive churn, and retrofitting a cleaner experience into a live React codebase without disrupting those users takes careful engineering judgment.\n\nWe'd begin with a structured UX audit: watching session recordings, identifying where users hesitate or abandon flows, and cataloguing the accessibility gaps that are likely costing you with enterprise buyers. From there we'd propose a componentised design system your team can extend independently — not a redesign that makes us indispensable forever.\n\nIf you're open to sharing a short screen recording of a typical user session before our first conversation, we've found that it surfaces specific insights that static specs rarely capture. Happy to explain exactly how we'd approach the audit if that would be helpful."
+  },
+  {
+    id:4, title:"WordPress Plugin Conflict Fix", budget:"£100–£200",
+    location:"Birmingham, UK", category:"WordPress", posted:"5 min ago",
+    score:0.22, action:"skip",
+    signals:[],
+    risks:["Tiny budget","One-off fix only","No custom development"],
+    reasoning:"Outside ICP: minimal budget, single maintenance task, no bespoke development scope. Not aligned with high-end web development profile.",
+    pitch:""
+  },
+  {
+    id:5, title:"Logo Design for New Café", budget:"£50–£150",
+    location:"Manchester, UK", category:"Graphic Design", posted:"1 hr ago",
+    score:0.48, action:"review",
+    signals:["Visual brand work"],
+    risks:["Graphic design not core service","Very low budget","No web component"],
+    reasoning:"Adjacent to our services but graphic design is not our core offering, and the budget is well below ICP threshold. Could refer out or decline.",
+    pitch:""
+  }
+];
+
+let selId = null, activeFilter = "all";
+
+function sc(s){ return s>0.8?"s-high":s>0.5?"s-mid":"s-low"; }
+function ac(a){ return `a-${a}`; }
+function barCol(s){ return s>0.8?"#1D9E75":s>0.5?"#EF9F27":"#E24B4A"; }
+
+function renderList(){
+  const list = document.getElementById("leadsList");
+  const data = activeFilter==="all" ? LEADS : LEADS.filter(l=>l.action===activeFilter);
+  list.innerHTML = data.map(l=>`
+    <div class="lead-row ${selId===l.id?"sel":""}" onclick="select(${l.id})">
+      <div><div class="lead-name">${l.title}</div><div class="lead-meta">${l.budget} · ${l.location}</div></div>
+      <span class="score-pill ${sc(l.score)}">${l.score.toFixed(2)}</span>
+      <span class="act-badge ${ac(l.action)}">${l.action}</span>
+    </div>`).join("");
+}
+
+function select(id){
+  selId = id;
+  const l = LEADS.find(x=>x.id===id);
+  renderList();
+  const hp = l.pitch && l.pitch.length > 0;
+  const paragraphs = hp ? l.pitch.split("\n\n").map(p=>`<p>${p}</p>`).join("") : "";
+  document.getElementById("detail").innerHTML = `
+    <div class="d-head">
+      <div class="d-title">${l.title}</div>
+      <div class="d-sub">${l.budget} · ${l.location} · ${l.posted}</div>
+      <div class="score-bar-wrap"><div class="score-bar-fill" style="width:${Math.round(l.score*100)}%;background:${barCol(l.score)}"></div></div>
+      <div class="score-row"><span>ICP match: <strong>${l.score.toFixed(2)}</strong></span><span class="act-badge ${ac(l.action)}">${l.action.toUpperCase()}</span></div>
+    </div>
+    ${l.signals.length?`<div class="d-section"><div class="d-lbl">Matched signals</div><div class="tag-row">${l.signals.map(s=>`<span class="stag">${s}</span>`).join("")}</div></div>`:""}
+    ${l.risks.length?`<div class="d-section"><div class="d-lbl">Risk flags</div><div class="tag-row">${l.risks.map(r=>`<span class="stag rtag">${r}</span>`).join("")}</div></div>`:""}
+    <div class="d-section"><div class="d-lbl">AI reasoning</div><div class="d-text">${l.reasoning}</div></div>
+    <div class="d-section"><div class="d-lbl">Generated pitch</div>${hp?`<div class="pitch-block">${paragraphs}</div>`:`<div class="d-text" style="color:var(--text3)">Score below 0.80 — no pitch generated.</div>`}</div>
+  `;
+}
+
+function setFilter(el, f){
+  activeFilter = f;
+  document.querySelectorAll(".f-btn").forEach(b=>b.classList.remove("on"));
+  el.classList.add("on");
+  renderList();
+}
+
+renderList();
+
+new Chart(document.getElementById("barChart"), {
+  type:"bar",
+  data:{
+    labels: LEADS.map(l=>l.title.length>24?l.title.slice(0,24)+"…":l.title),
+    datasets:[{ data:LEADS.map(l=>l.score), backgroundColor:LEADS.map(l=>barCol(l.score)), borderRadius:4, borderSkipped:false }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      y:{min:0,max:1,ticks:{callback:v=>v.toFixed(1),font:{size:11}},grid:{color:"rgba(0,0,0,0.06)"}},
+      x:{ticks:{font:{size:10},maxRotation:15},grid:{display:false}}
+    }
+  }
+});
+
+new Chart(document.getElementById("donutChart"), {
+  type:"doughnut",
+  data:{
+    labels:["High","Medium","Low"],
+    datasets:[{data:[2,1,2],backgroundColor:["#1D9E75","#EF9F27","#E24B4A"],borderWidth:2,borderColor:"#fff"}]
+  },
+  options:{responsive:true,maintainAspectRatio:false,cutout:"65%",plugins:{legend:{display:false}}}
+});
+</script>
+</body>
+</html>
