@@ -17,9 +17,10 @@ An autonomous agent that scrapes Bark.com for service requests, scores them agai
 │    scraper.py       │             │      ai_evaluator.py       │
 │                     │             │                           │
 │  Playwright browser │ ──leads──▶ │  score_lead()             │
-│  Login flow         │    JSON     │    → ICP match 0.0–1.0    │
-│  Human simulation   │             │  generate_pitch()          │
-│  Multi-page crawl   │             │    → 3-para personalised  │
+│  Google OAuth login │    JSON     │    → ICP match 0.0–1.0    │
+│  Cookie session     │             │  generate_pitch()          │
+│  Human simulation   │             │    → 3-para personalised  │
+│  Multi-page crawl   │             │                           │
 └────────────────────┘             └───────────────────────────┘
 ```
 
@@ -28,10 +29,11 @@ An autonomous agent that scrapes Bark.com for service requests, scores them agai
 | File | Purpose |
 |------|---------|
 | `scraper.py` | Playwright-based scraper with human-like behaviour |
-| `ai_evaluator.py` | Anthropic API: lead scoring + pitch generation |
+| `ai_evaluator.py` | Groq API: lead scoring + pitch generation |
 | `agent.py` | CLI orchestrator tying everything together |
 | `dashboard.html` | Visual results dashboard (open in browser) |
 | `requirements.txt` | Python dependencies |
+| `.env` | API keys and credentials (never commit this) |
 
 ---
 
@@ -44,15 +46,27 @@ pip install -r requirements.txt
 playwright install chromium
 ```
 
-### 2. Set environment variables
+### 2. Set up your `.env` file
 
-```bash
-export ANTHROPIC_API_KEY="sk-ant-..."
-export BARK_EMAIL="your@email.com"
-export BARK_PASSWORD="yourpassword"
+Create a `.env` file in the project root:
+
+```
+GROQ_API_KEY=gsk_xxxxxxxxxxxxxxxx
+BARK_EMAIL=you@gmail.com
 ```
 
+> No `BARK_PASSWORD` needed — Bark uses Google OAuth login.
+> Get your Groq API key free at https://console.groq.com
+
 ### 3. Run in demo mode (no Bark login needed)
+
+Best first test — uses 5 built-in sample leads, only calls Groq API:
+
+```bash
+python ai_evaluator.py
+```
+
+Or via the full orchestrator:
 
 ```bash
 python agent.py --mode demo
@@ -69,6 +83,20 @@ Outputs:
 python agent.py --mode live
 ```
 
+A browser window will open. You will see this prompt in your terminal:
+
+```
+>> Browser opened. Please log in with Google manually.
+>> Press ENTER here once you're fully logged in...
+```
+
+1. Click **Login with Google** in the browser
+2. Complete Google login normally
+3. Wait until you are on the Bark dashboard
+4. Press **ENTER** in the terminal
+
+Session cookies are saved to `bark_session.json` — subsequent runs skip the manual login step automatically.
+
 ### 5. Re-evaluate existing leads (no re-scrape)
 
 ```bash
@@ -77,7 +105,27 @@ python agent.py --mode evaluate-only
 
 ### 6. View dashboard
 
-Open `dashboard.html` in a browser to explore all evaluated leads interactively.
+Start a local server and open in browser:
+
+```bash
+python -m http.server 8000
+```
+
+Then visit: `http://localhost:8000/dashboard.html`
+
+> You must use `python -m http.server` rather than opening the HTML file directly,
+> because the dashboard fetches `leads_evaluated.json` and browsers block
+> local file reads for security reasons.
+
+---
+
+## Requirements
+
+```
+playwright>=1.44.0
+groq>=0.9.0
+python-dotenv>=1.0.0
+```
 
 ---
 
@@ -98,6 +146,29 @@ IDEAL_CUSTOMER_PROFILE = {
 
 Also update `PROVIDER_BIO` with your agency's actual description.
 
+**Groq model options** (set in `ai_evaluator.py`):
+
+| Model | Best for |
+|-------|----------|
+| `llama-3.3-70b-versatile` | Best quality — recommended |
+| `llama-3.1-8b-instant` | Faster, good for scoring only |
+| `mixtral-8x7b-32768` | Large context window |
+
+---
+
+## Login — Google OAuth Flow
+
+Bark.com does not use traditional email + password login. Accounts created
+via Google sign-in have no password. The scraper handles this using a
+**saved cookie session**:
+
+1. First run — manual Google login in the opened browser window
+2. Session saved to `bark_session.json`
+3. All future runs — cookies loaded automatically, no manual step
+
+If the session expires (usually after a few days), the scraper detects
+the redirect to the login page and prompts you to log in manually again.
+
 ---
 
 ## Bot Detection Mitigations
@@ -113,7 +184,8 @@ The scraper implements several evasion techniques:
 | Stealth browser | `navigator.webdriver` masked, realistic UA/headers |
 | Natural referer chain | Navigates through site rather than direct URL jumps |
 
-> **Note**: For production use, consider adding residential proxy rotation and a CAPTCHA solving service (e.g., 2captcha, CapSolver).
+> For production use, consider adding residential proxy rotation and
+> a CAPTCHA solving service (e.g., 2captcha, CapSolver).
 
 ---
 
@@ -132,7 +204,8 @@ Each lead is scored and returns:
 }
 ```
 
-Leads with `score > 0.8` automatically receive a generated 3-paragraph pitch that references at least 2 specific details from the client's request.
+Leads with `score > 0.8` automatically receive a generated 3-paragraph
+pitch referencing at least 2 specific details from the client's request.
 
 ---
 
@@ -151,6 +224,23 @@ Leads with `score > 0.8` automatically receive a generated 3-paragraph pitch tha
 ```
 leads_raw.json          ← Raw scraped lead data
 leads_evaluated.json    ← Scored leads with pitches
+bark_session.json       ← Saved browser session (never commit)
 agent_run_YYYYMMDD.log  ← Timestamped run log
-dashboard.html          ← Open in browser for visual review
+dashboard.html          ← Open via local server for visual review
+```
+
+## .gitignore — what to exclude
+
+```
+.env
+bark_session.json
+leads_raw.json
+leads_evaluated.json
+*.log
+__pycache__/
+*.pyc
+venv/
+.venv/
+.DS_Store
+Thumbs.db
 ```
